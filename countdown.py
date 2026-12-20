@@ -8,6 +8,8 @@ Usage:
 
   # run as a daemon that posts every day at POST_TIME local time
   python countdown.py
+
+Requires the DISCORD_WEBHOOK_URL environment variable.
 """
 import argparse
 import datetime
@@ -21,7 +23,7 @@ from typing import List
 import requests
 
 # ====== CONFIG ======
-WEBHOOK_URL = "https://discord.com/api/webhooks/1420481165693026324/SB81pgThvD3TFVZMeZNkTc-TRHWvQDgqHXnfjMG2h9czMTyp9NodsCBdIz5Dcu5Nl15W"
+WEBHOOK_ENV_VAR = "DISCORD_WEBHOOK_URL"
 
 ASSETS_DIR = "assets"
 HEADER_IMAGES = [
@@ -48,6 +50,18 @@ POST_TIME = "10:00"  # 10 AM local time every day
 LAST_POST_FILE = ".last_post"
 
 # ====== HELPERS ======
+def get_webhook_url() -> str:
+    webhook_url = os.environ.get(WEBHOOK_ENV_VAR, "").strip()
+    if not webhook_url:
+        print(
+            f"Error: {WEBHOOK_ENV_VAR} is not set.\n"
+            f"Set {WEBHOOK_ENV_VAR} to your Discord webhook URL before running this script.\n"
+            f"Example: export {WEBHOOK_ENV_VAR}='https://discord.com/api/webhooks/<id>/<token>'",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    return webhook_url
+
 def now():
     return datetime.datetime.now()
 
@@ -109,6 +123,7 @@ def post_with_attachments(webhook_url: str, payload: dict, attachment_paths: Lis
 
 # ====== MAIN POST LOGIC ======
 def send_countdown_once():
+    webhook_url = get_webhook_url()
     release_cd = get_countdown(GAME_RELEASE)
 
     fields = []
@@ -127,7 +142,7 @@ def send_countdown_once():
         }
         payload = {"username": "Arc Raiders Countdown", "embeds": [final_embed]}
         attachments = [p for p in (random.choice(HEADER_IMAGES), THUMBNAIL) if p]
-        post_with_attachments(WEBHOOK_URL, payload, attachments)
+        post_with_attachments(webhook_url, payload, attachments)
         print("Posted final message; event is complete.")
         return "past"
 
@@ -139,7 +154,7 @@ def send_countdown_once():
     payload = {"username": "Arc Raiders Countdown", "embeds": [embed]}
 
     attachments = [p for p in (header, thumb) if p]
-    post_with_attachments(WEBHOOK_URL, payload, attachments)
+    post_with_attachments(webhook_url, payload, attachments)
     print("Posted countdown.")
     return "ok"
 
@@ -167,6 +182,9 @@ def main():
     parser = argparse.ArgumentParser(description="Arc Raiders countdown webhook poster.")
     parser.add_argument("--once", action="store_true", help="Send one message now and exit.")
     args = parser.parse_args()
+
+    # Fail immediately if the webhook is missing, including daemon mode.
+    get_webhook_url()
 
     if args.once:
         send_countdown_once()
